@@ -401,6 +401,18 @@
       <div class="info">Once the recipient opens this link, the secret is permanently deleted from the server. The link will never work again.</div>
     </div>
 
+    <!-- CONFIRM VIEW — click-gate so link previewers don't auto-burn the secret -->
+    <div id="view-confirm" class="hidden">
+      <div class="lock" id="lock-confirm">
+        <div class="lock-shackle"></div>
+        <div class="lock-body"></div>
+      </div>
+      <h1>Secret Awaiting You</h1>
+      <p class="subtitle">Click below to retrieve and decrypt.<br>The secret is destroyed on viewing and cannot be recovered.</p>
+      <button class="btn btn-primary" id="btn-reveal">Reveal Secret</button>
+      <div class="info">This confirmation step protects against link-preview bots (Slack, Outlook Safe Links, etc.) that would otherwise fetch the URL and destroy the secret before you see it.</div>
+    </div>
+
     <!-- VIEW SECRET -->
     <div id="view-secret" class="hidden">
       <div class="lock unlocked" id="lock-secret">
@@ -632,7 +644,12 @@ function resetCreate() {
   // Clear the hash from the URL bar (don't leave key visible in history)
   history.replaceState(null, '', location.pathname);
 
-  viewSecret(id, keyStr);
+  // Click-gate the fetch. Previewer bots that execute the page JS (Slack,
+  // Outlook Safe Links, Cloudflare LinkScan, etc.) would otherwise call
+  // viewSecret() automatically and burn the one-time link before the human
+  // recipient sees it. Waiting for an explicit click prevents that.
+  document.getElementById('btn-reveal').onclick = () => viewSecret(id, keyStr);
+  show('view-confirm');
 })();
 </script>
 
