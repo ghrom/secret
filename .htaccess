@@ -1,5 +1,5 @@
 # Deny access to SQLite database files
-<FilesMatch "\.(db|sqlite|sqlite3)$">
+<FilesMatch "\.(db|sqlite|sqlite3|sqlite-wal|sqlite-shm|sqlite-journal)$">
     Require all denied
 </FilesMatch>
 

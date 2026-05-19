@@ -4,16 +4,19 @@
  * Server stores only ciphertext. Never sees plaintext or keys.
  */
 
-// Show errors as JSON, not HTML
+// Log details server-side; return a generic message so we don't leak paths,
+// SQLite internals, or stack info to the client.
 set_error_handler(function($errno, $errstr, $errfile, $errline) {
+    error_log("[secret] $errstr in $errfile:$errline");
     http_response_code(500);
-    echo json_encode(['error' => $errstr, 'line' => $errline]);
+    echo json_encode(['error' => 'server error']);
     exit;
 });
 
 set_exception_handler(function($e) {
+    error_log("[secret] " . $e->getMessage() . " in " . $e->getFile() . ":" . $e->getLine());
     http_response_code(500);
-    echo json_encode(['error' => $e->getMessage(), 'line' => $e->getLine()]);
+    echo json_encode(['error' => 'server error']);
     exit;
 });
 
@@ -100,10 +103,17 @@ if ($method === 'GET' && isset($_GET['id'])) {
         echo json_encode(['error' => 'not found']);
         exit;
     }
-    // Delete immediately
+    // Atomic claim: SQLite serialises writes, so under a race only one caller's
+    // DELETE removes a row. The losing caller sees changes()===0 and 404s
+    // without returning the ciphertext — preserving the one-time guarantee.
     $del = $db->prepare('DELETE FROM secrets WHERE id = :id');
     $del->bindValue(':id', $id, SQLITE3_TEXT);
     $del->execute();
+    if ($db->changes() === 0) {
+        http_response_code(404);
+        echo json_encode(['error' => 'not found']);
+        exit;
+    }
     echo json_encode($row);
     exit;
 }
