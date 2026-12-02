@@ -4,22 +4,46 @@
  * Server stores only ciphertext. Never sees plaintext or keys.
  */
 
-// Show errors as JSON, not HTML
+// Errors: details go to the server log only; clients get a generic JSON
+// error (messages can contain server paths).
+function fail_internal($msg) {
+    error_log('secret controller: ' . $msg);
+    http_response_code(500);
+    echo json_encode(['error' => 'server error']);
+    exit;
+}
 set_error_handler(function($errno, $errstr, $errfile, $errline) {
-    http_response_code(500);
-    echo json_encode(['error' => $errstr, 'line' => $errline]);
-    exit;
+    fail_internal("$errstr at line $errline");
 });
-
 set_exception_handler(function($e) {
-    http_response_code(500);
-    echo json_encode(['error' => $e->getMessage(), 'line' => $e->getLine()]);
-    exit;
+    fail_internal($e->getMessage() . ' at line ' . $e->getLine());
 });
 
 header('Content-Type: application/json');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+header('Cache-Control: no-store');
+header('Referrer-Policy: no-referrer');
+
+// Client IP for rate limiting. Behind a reverse proxy on the same host or
+// private network, REMOTE_ADDR is the proxy, so every visitor would share one
+// limit. Trust the proxy's X-Real-IP / X-Forwarded-For only in that case.
+function client_ip() {
+    $peer = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    $public = filter_var($peer, FILTER_VALIDATE_IP,
+        FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+    if ($public) return $peer;
+    $real = $_SERVER['HTTP_X_REAL_IP'] ?? '';
+    if (filter_var($real, FILTER_VALIDATE_IP)) return $real;
+    $xff = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
+    if ($xff !== '') {
+        $parts = array_map('trim', explode(',', $xff));
+        $last = end($parts);  // the entry our own proxy appended
+        if (filter_var($last, FILTER_VALIDATE_IP)) return $last;
+    }
+    return $peer;
+}
 
 $DB_FILE = __DIR__ . '/model.sqlite';
 $MAX_SIZE = 102400; // 100KB
@@ -81,7 +105,7 @@ function record_rate_limit($ip) {
 cleanup();
 
 $method = $_SERVER['REQUEST_METHOD'];
-$ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+$ip = client_ip();
 
 // GET — retrieve and delete
 if ($method === 'GET' && isset($_GET['id'])) {
@@ -92,18 +116,23 @@ if ($method === 'GET' && isset($_GET['id'])) {
         exit;
     }
     $db = db();
+    // Read and delete in one write transaction, so two simultaneous requests
+    // cannot both get the secret.
+    $db->exec('BEGIN IMMEDIATE');
     $stmt = $db->prepare('SELECT ciphertext, iv FROM secrets WHERE id = :id');
     $stmt->bindValue(':id', $id, SQLITE3_TEXT);
     $row = $stmt->execute()->fetchArray(SQLITE3_ASSOC);
+    if ($row) {
+        $del = $db->prepare('DELETE FROM secrets WHERE id = :id');
+        $del->bindValue(':id', $id, SQLITE3_TEXT);
+        $del->execute();
+    }
+    $db->exec('COMMIT');
     if (!$row) {
         http_response_code(404);
         echo json_encode(['error' => 'not found']);
         exit;
     }
-    // Delete immediately
-    $del = $db->prepare('DELETE FROM secrets WHERE id = :id');
-    $del->bindValue(':id', $id, SQLITE3_TEXT);
-    $del->execute();
     echo json_encode($row);
     exit;
 }
@@ -122,7 +151,8 @@ if ($method === 'POST') {
         exit;
     }
     $data = json_decode($body, true);
-    if (!$data || empty($data['ciphertext']) || empty($data['iv'])) {
+    if (!is_array($data) || empty($data['ciphertext']) || empty($data['iv'])
+        || !is_string($data['ciphertext']) || !is_string($data['iv'])) {
         http_response_code(400);
         echo json_encode(['error' => 'missing ciphertext or iv']);
         exit;
@@ -143,6 +173,11 @@ if ($method === 'POST') {
 // DELETE — cancel
 if ($method === 'DELETE' && isset($_GET['id'])) {
     $id = preg_replace('/[^a-f0-9]/', '', $_GET['id']);
+    if (strlen($id) !== 32) {
+        http_response_code(400);
+        echo json_encode(['error' => 'invalid id']);
+        exit;
+    }
     $db = db();
     $stmt = $db->prepare('DELETE FROM secrets WHERE id = :id');
     $stmt->bindValue(':id', $id, SQLITE3_TEXT);

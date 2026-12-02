@@ -1,9 +1,26 @@
-# Deny access to SQLite database files
-<FilesMatch "\.(db|sqlite|sqlite3)$">
+# Deny access to the SQLite database and its side files (WAL mode writes
+# model.sqlite-wal and model.sqlite-shm next to it)
+<FilesMatch "\.(db|sqlite|sqlite3)(-wal|-shm|-journal)?$">
     Require all denied
 </FilesMatch>
 
-# Deny access to this file
-<Files ".htaccess">
+# Deny access to this file and to repo files that are not part of the app
+<FilesMatch "^(\.htaccess|README\.md|LICENSE|nginx\.conf\.example)$">
     Require all denied
-</Files>
+</FilesMatch>
+
+Options -Indexes
+
+# HTTP -> HTTPS redirect is deliberately NOT done here: behind a proxy that
+# terminates TLS, Apache sees plain HTTP and would redirect forever. Do it on
+# the TLS front end (see nginx.conf.example).
+
+<IfModule mod_headers.c>
+    Header always set Strict-Transport-Security "max-age=31536000"
+    Header always set X-Frame-Options "DENY"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set Cache-Control "no-store"
+    # The page's own CSP is in a <meta> tag; this adds what a meta tag cannot.
+    Header always set Content-Security-Policy "frame-ancestors 'none'"
+</IfModule>

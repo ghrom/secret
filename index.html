@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-api="controller.php">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BM1GqjJuuzRR6M1rQYst03Z1HQmn0iMs1k6HXfte6Q8='; style-src 'sha256-CA3uE/YGlccQWvbGMiEM3cvW4d9m0rL5v+SLuFnoqTs='; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>One-Time Secret — Propercode</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -345,6 +347,41 @@
 
   footer a:hover { color: var(--accent); }
 
+  /* "How it works" panel, folded by default */
+  .about {
+    margin-top: 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 0 1.25rem;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .about summary {
+    cursor: pointer;
+    padding: 0.9rem 0;
+    color: var(--text);
+    font-weight: 500;
+    list-style-position: inside;
+  }
+  .about summary:hover { color: var(--accent); }
+  .about[open] { padding-bottom: 1rem; }
+  .about h2 {
+    font-size: 0.85rem;
+    color: var(--text);
+    margin: 0.9rem 0 0.4rem;
+  }
+  .about ol, .about ul { padding-left: 1.2rem; }
+  .about li { margin-bottom: 0.4rem; }
+  .about strong, .about em { color: var(--text); }
+  .about code {
+    background: var(--bg);
+    padding: 0.05rem 0.3rem;
+    border-radius: 4px;
+  }
+  .about a { color: var(--accent); }
+
   .info {
     margin-top: 1rem;
     padding: 0.75rem 1rem;
@@ -363,6 +400,8 @@
   }
 
   .hidden { display: none !important; }
+  .center { text-align: center; }
+  .subtitle-spin { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
 </style>
 </head>
 <body>
@@ -378,11 +417,11 @@
       </div>
       <h1>One-Time Secret</h1>
       <p class="subtitle">Share secrets that self-destruct after a single viewing.<br>Zero-knowledge encryption — the server never sees your data.</p>
-      <div style="text-align:center">
+      <div class="center">
         <span class="badge badge-zk"><span class="badge-dot"></span> End-to-end encrypted</span>
       </div>
       <textarea id="secret-input" placeholder="Paste your secret here — PGP key, password, credentials, anything sensitive..." spellcheck="false"></textarea>
-      <button class="btn btn-primary" id="btn-create" onclick="createSecret()">Create Secret Link</button>
+      <button class="btn btn-primary" id="btn-create" data-action="createSecret">Create Secret Link</button>
       <div class="info">Your secret is encrypted in your browser before it leaves. The encryption key is embedded in the URL fragment and never sent to the server. Even we cannot read it.</div>
       <div id="create-error" class="error-text hidden"></div>
     </div>
@@ -396,8 +435,8 @@
       <h1>Secret Created</h1>
       <p class="subtitle">Share this link. It will work exactly once.</p>
       <div class="link-box animate-glow" id="secret-link"></div>
-      <button class="btn btn-copy" onclick="copyLink()">Copy Link</button>
-      <button class="btn btn-new" onclick="resetCreate()">Create Another</button>
+      <button class="btn btn-copy" data-action="copyLink">Copy Link</button>
+      <button class="btn btn-new" data-action="resetCreate">Create Another</button>
       <div class="info">Once the recipient reveals the secret, it is permanently deleted from the server. The link will never work again.</div>
     </div>
 
@@ -410,7 +449,7 @@
       </div>
       <h1>You Have a Secret</h1>
       <p class="subtitle">Someone shared a one-time secret with you.<br>It can be revealed exactly once.</p>
-      <button class="btn btn-primary" id="btn-reveal" onclick="revealSecret()">Reveal Secret</button>
+      <button class="btn btn-primary" id="btn-reveal" data-action="revealSecret">Reveal Secret</button>
       <div class="info">Revealing decrypts the secret in your browser and permanently deletes it from the server. Make sure you are ready to copy it.</div>
     </div>
 
@@ -423,8 +462,8 @@
       <h1>Secret Revealed</h1>
       <p class="subtitle">This secret has been decrypted and destroyed from the server.</p>
       <div class="secret-box animate-in" id="secret-content"></div>
-      <button class="btn btn-copy" onclick="copySecret()">Copy Secret</button>
-      <button class="btn btn-new" onclick="location.href=location.pathname">Create a Secret</button>
+      <button class="btn btn-copy" data-action="copySecret">Copy Secret</button>
+      <button class="btn btn-new" data-action="startOver">Create a Secret</button>
     </div>
 
     <!-- DESTROYED VIEW -->
@@ -435,10 +474,10 @@
       </div>
       <h1>Secret Destroyed</h1>
       <p class="subtitle">This secret has already been viewed and permanently deleted,<br>or it expired after 24 hours.</p>
-      <div style="text-align:center">
+      <div class="center">
         <span class="badge badge-destroyed"><span class="badge-dot"></span> No longer available</span>
       </div>
-      <button class="btn btn-new" onclick="location.href=location.pathname">Create a New Secret</button>
+      <button class="btn btn-new" data-action="startOver">Create a New Secret</button>
     </div>
 
     <!-- LOADING VIEW -->
@@ -448,12 +487,59 @@
         <div class="lock-body"></div>
       </div>
       <h1>Retrieving Secret...</h1>
-      <p class="subtitle" style="display:flex;align-items:center;justify-content:center;gap:0.5rem">
+      <p class="subtitle subtitle-spin">
         <span class="spinner"></span> Decrypting
       </p>
     </div>
 
   </div>
+
+  <details class="about">
+    <summary>How it works, and why it is different</summary>
+
+    <h2>How it works</h2>
+    <ol>
+      <li>Your browser makes a fresh 256-bit key and encrypts the secret with
+        AES-256-GCM <em>before</em> anything leaves your device.</li>
+      <li>Only the ciphertext goes to the server. The key goes into the link
+        after the <code>#</code>, and browsers never send that part to a
+        server, so it is not in requests, logs or referrers.</li>
+      <li>The recipient opens the link and clicks <strong>Reveal</strong>.
+        Their browser fetches the ciphertext, the server deletes it in the same
+        step, and the browser decrypts it locally.</li>
+      <li>Unread secrets are deleted after 24 hours. Nothing is kept after a
+        read: there is no copy, no backup and no "undo".</li>
+    </ol>
+
+    <h2>Why it is different</h2>
+    <ul>
+      <li><strong>The server cannot read your secret.</strong> Many sharing
+        services encrypt on the server, so the operator (or anyone who breaks
+        in) sees the plaintext at least once. Here the server only ever holds
+        data it has no key for.</li>
+      <li><strong>Link previews do not burn it.</strong> Chat apps and email
+        scanners open links automatically. Nothing is fetched until a person
+        clicks Reveal, so the recipient is the one who reads it.</li>
+      <li><strong>Small enough to check.</strong> One HTML page and under 200
+        lines of PHP, with no frameworks, CDNs, trackers or accounts. The
+        page loads nothing from other sites, and its security policy forbids
+        it from doing so. Anyone can read the whole code on
+        <a href="https://github.com/ghrom/secret">GitHub</a> and host their own.</li>
+      <li><strong>No accounts, no tracking.</strong> The server keeps only
+        ciphertext and, for one hour, the sender's IP for rate limiting.</li>
+    </ul>
+
+    <h2>What it cannot protect against</h2>
+    <ul>
+      <li>Anyone who gets the link before the recipient can read the secret.
+        Send it over a channel you trust. If the recipient sees "Secret
+        destroyed", someone else opened it first: treat the secret as leaked.</li>
+      <li>You trust the page code this server sends you. Self-host it if you
+        do not trust the operator.</li>
+      <li>A compromised phone or computer at either end can read the secret
+        while it is on screen.</li>
+    </ul>
+  </details>
 
   <footer>
     <a href="https://propercode.co.uk">propercode.co.uk</a> — zero-knowledge secret sharing
@@ -463,7 +549,18 @@
 <div class="copied-toast" id="toast">Copied to clipboard</div>
 
 <script>
-const API = 'controller.php';
+// Never run over plain HTTP: the key would be exposed to anyone on the path,
+// and share links would be built as http://. (Server should redirect too.)
+if (location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+  location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+}
+// Refuse to run inside a frame (clickjacking the Reveal / Create buttons).
+if (window.top !== window.self) {
+  document.documentElement.style.display = 'none';
+  throw new Error('framed');
+}
+
+const API = document.documentElement.dataset.api || 'controller.php';
 
 function show(id) {
   document.querySelectorAll('[id^="view-"]').forEach(el => el.classList.add('hidden'));
@@ -620,6 +717,19 @@ function resetCreate() {
 }
 
 // --- Init ---
+
+const ACTIONS = {
+  createSecret: () => createSecret(),
+  copyLink: () => copyLink(),
+  resetCreate: () => resetCreate(),
+  revealSecret: () => revealSecret(),
+  copySecret: () => copySecret(),
+  startOver: () => { location.href = location.pathname; },
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (el && ACTIONS[el.dataset.action]) ACTIONS[el.dataset.action]();
+});
 
 let pending = null;
 
