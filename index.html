@@ -398,7 +398,20 @@
       <div class="link-box animate-glow" id="secret-link"></div>
       <button class="btn btn-copy" onclick="copyLink()">Copy Link</button>
       <button class="btn btn-new" onclick="resetCreate()">Create Another</button>
-      <div class="info">Once the recipient opens this link, the secret is permanently deleted from the server. The link will never work again.</div>
+      <div class="info">Once the recipient reveals the secret, it is permanently deleted from the server. The link will never work again.</div>
+    </div>
+
+    <!-- REVEAL PROMPT: nothing is fetched until the recipient clicks, so link
+         previews and email scanners that open the URL do not burn the secret -->
+    <div id="view-reveal" class="hidden">
+      <div class="lock" id="lock-reveal">
+        <div class="lock-shackle"></div>
+        <div class="lock-body"></div>
+      </div>
+      <h1>You Have a Secret</h1>
+      <p class="subtitle">Someone shared a one-time secret with you.<br>It can be revealed exactly once.</p>
+      <button class="btn btn-primary" id="btn-reveal" onclick="revealSecret()">Reveal Secret</button>
+      <div class="info">Revealing decrypts the secret in your browser and permanently deletes it from the server. Make sure you are ready to copy it.</div>
     </div>
 
     <!-- VIEW SECRET -->
@@ -608,6 +621,8 @@ function resetCreate() {
 
 // --- Init ---
 
+let pending = null;
+
 (function init() {
   const hash = location.hash.slice(1);
   if (!hash) {
@@ -629,11 +644,23 @@ function resetCreate() {
     return;
   }
 
+  // Wait for an explicit click: opening the link alone must not fetch
+  // (and so destroy) the secret.
+  pending = { id, keyStr };
+  show('view-reveal');
+})();
+
+function revealSecret() {
+  if (!pending) return;
+  const { id, keyStr } = pending;
+  pending = null;
+  document.getElementById('btn-reveal').disabled = true;
+
   // Clear the hash from the URL bar (don't leave key visible in history)
   history.replaceState(null, '', location.pathname);
 
   viewSecret(id, keyStr);
-})();
+}
 </script>
 
 </body>
